@@ -117,10 +117,92 @@ class ProductController extends Controller
         $selectedProduct = null;
         $salesRecords = collect();
         $purchaseRecords = collect();
+        $allRecords = collect();
+        $allProductsData = collect();
         $startDate = $request->input('start_date');
         $endDate = $request->input('end_date');
+        $showAllProducts = !$request->filled('product_id') || $request->input('product_id') === '' || $request->input('product_id') === null;
 
-        if ($request->filled('product_id')) {
+        if ($showAllProducts) {
+            // Show all products
+            foreach ($products as $product) {
+                $productId = $product->id;
+                $productSalesRecords = collect();
+                $productPurchaseRecords = collect();
+
+                // Get sales records for this product
+                $saleItemsQuery = SaleItem::where('product_id', $productId)
+                    ->with(['sale.customer', 'product']);
+
+                if ($startDate || $endDate) {
+                    $saleItemsQuery->whereHas('sale', function($query) use ($startDate, $endDate) {
+                        if ($startDate) {
+                            $query->whereDate('sale_date', '>=', $startDate);
+                        }
+                        if ($endDate) {
+                            $query->whereDate('sale_date', '<=', $endDate);
+                        }
+                    });
+                }
+
+                $saleItems = $saleItemsQuery->get();
+
+                foreach ($saleItems as $item) {
+                    $sale = $item->sale;
+                    if ($sale) {
+                        $productSalesRecords->push([
+                            'date' => $sale->sale_date,
+                            'invoice_number' => $sale->invoice_number,
+                            'customer_name' => $sale->customer_name ?? ($sale->customer->name ?? 'N/A'),
+                            'quantity' => $item->quantity,
+                            'price' => $item->price,
+                            'freight' => $item->freight,
+                            'subtotal' => $item->subtotal,
+                            'sale' => $sale,
+                        ]);
+                    }
+                }
+
+                // Get purchase records for this product
+                $purchasesQuery = Purchase::where('product_id', $productId)
+                    ->with(['company', 'product']);
+
+                if ($startDate) {
+                    $purchasesQuery->whereDate('created_at', '>=', $startDate);
+                }
+                if ($endDate) {
+                    $purchasesQuery->whereDate('created_at', '<=', $endDate);
+                }
+
+                $purchases = $purchasesQuery->get();
+
+                foreach ($purchases as $purchase) {
+                    $productPurchaseRecords->push([
+                        'date' => $purchase->created_at,
+                        'company_name' => $purchase->company->name ?? 'N/A',
+                        'quantity' => $purchase->quantity,
+                        'amount' => $purchase->amount,
+                        'description' => $purchase->description,
+                        'purchase' => $purchase,
+                    ]);
+                }
+
+                // Only include products with transactions
+                if ($productSalesRecords->count() > 0 || $productPurchaseRecords->count() > 0) {
+                    $allProductsData->push([
+                        'product' => $product,
+                        'salesRecords' => $productSalesRecords,
+                        'purchaseRecords' => $productPurchaseRecords,
+                        'totalSalesQty' => $productSalesRecords->sum('quantity'),
+                        'totalSalesAmount' => $productSalesRecords->sum('subtotal'),
+                        'totalPurchaseQty' => $productPurchaseRecords->sum('quantity'),
+                        'totalPurchaseAmount' => $productPurchaseRecords->sum('amount'),
+                        'netQty' => $productPurchaseRecords->sum('quantity') - $productSalesRecords->sum('quantity'),
+                        'netAmount' => $productPurchaseRecords->sum('amount') - $productSalesRecords->sum('subtotal'),
+                    ]);
+                }
+            }
+        } elseif ($request->filled('product_id')) {
             $selectedProduct = Product::findOrFail($request->input('product_id'));
             $productId = $selectedProduct->id;
 
@@ -218,6 +300,8 @@ class ProductController extends Controller
             'salesRecords',
             'purchaseRecords',
             'allRecords',
+            'allProductsData',
+            'showAllProducts',
             'startDate',
             'endDate'
         ));

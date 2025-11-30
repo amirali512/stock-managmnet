@@ -15,9 +15,9 @@
                     <div class="px-3 mb-3">
                         <form method="GET" action="{{ route('products.ledger') }}" class="row g-3">
                             <div class="col-md-4">
-                                <label class="form-label">Product <span class="text-danger">*</span></label>
-                                <select class="form-select" name="product_id" required>
-                                    <option value="">Select Product</option>
+                                <label class="form-label">Product</label>
+                                <select class="form-select" name="product_id">
+                                    <option value="">All Products</option>
                                     @foreach($products as $product)
                                         <option value="{{ $product->id }}" {{ request('product_id') == $product->id ? 'selected' : '' }}>
                                             {{ $product->name }} ({{ $product->unit }})
@@ -42,7 +42,138 @@
                         </form>
                     </div>
 
-                    @if($selectedProduct)
+                    @if(isset($showAllProducts) && $showAllProducts)
+                        <!-- All Products Summary -->
+                        <div class="px-3 mb-3">
+                            <h6 class="text-uppercase text-body text-xs font-weight-bolder mb-3">All Products Ledger Summary</h6>
+                            <div class="row mb-3">
+                                <div class="col-md-12">
+                                    <div class="card bg-gradient-info text-black">
+                                        <div class="card-body">
+                                            <div class="row text-black">
+                                                <div class="col-md-3 text-center">
+                                                    <h6 class="text-black text-xs mb-1">Total Products</h6>
+                                                    <h3 class="mb-0">{{ $allProductsData->count() }}</h3>
+                                                </div>
+                                                <div class="col-md-3 text-center">
+                                                    <h6 class="text-black text-xs mb-1">Total Sales</h6>
+                                                    <h3 class="mb-0">Rs {{ number_format($allProductsData->sum('totalSalesAmount'), 2) }}</h3>
+                                                    <p class="mb-0 text-xs">Qty: {{ $allProductsData->sum('totalSalesQty') }}</p>
+                                                </div>
+                                                <div class="col-md-3 text-center">
+                                                    <h6 class="text-black text-xs mb-1">Total Purchases</h6>
+                                                    <h3 class="mb-0">Rs {{ number_format($allProductsData->sum('totalPurchaseAmount'), 2) }}</h3>
+                                                    <p class="mb-0 text-xs">Qty: {{ $allProductsData->sum('totalPurchaseQty') }}</p>
+                                                </div>
+                                                <div class="col-md-3 text-center">
+                                                    <h6 class="text-black text-xs mb-1">Net Movement</h6>
+                                                    <h3 class="mb-0">Rs {{ number_format($allProductsData->sum('netAmount'), 2) }}</h3>
+                                                    <p class="mb-0 text-xs">Qty: {{ $allProductsData->sum('netQty') }}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- All Products Table -->
+                        <div class="px-3">
+                            <div class="table-responsive">
+                                <table class="table table-striped table-hover">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>Product</th>
+                                            <th>Unit</th>
+                                            <th class="text-center">Stock</th>
+                                            <th class="text-center">Sales Qty</th>
+                                            <th class="text-end">Sales Amount</th>
+                                            <th class="text-center">Purchase Qty</th>
+                                            <th class="text-end">Purchase Amount</th>
+                                            <th class="text-center">Net Qty</th>
+                                            <th class="text-end">Net Amount</th>
+                                            <th class="text-center">Transactions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @forelse($allProductsData as $productData)
+                                            <tr>
+                                                <td>
+                                                    <strong>{{ $productData['product']->name }}</strong>
+                                                    @if($productData['product']->description)
+                                                        <br><small class="text-muted">{{ \Illuminate\Support\Str::limit($productData['product']->description, 50) }}</small>
+                                                    @endif
+                                                </td>
+                                                <td>{{ $productData['product']->unit }}</td>
+                                                <td class="text-center">
+                                                    <span class="badge {{ $productData['product']->stock_quantity < 10 ? 'bg-danger' : 'bg-success' }}">
+                                                        {{ $productData['product']->stock_quantity }}
+                                                    </span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <span class="text-success">{{ $productData['totalSalesQty'] }}</span>
+                                                </td>
+                                                <td class="text-end">
+                                                    <span class="text-success">Rs {{ number_format($productData['totalSalesAmount'], 2) }}</span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <span class="text-primary">{{ $productData['totalPurchaseQty'] }}</span>
+                                                </td>
+                                                <td class="text-end">
+                                                    <span class="text-primary">Rs {{ number_format($productData['totalPurchaseAmount'], 2) }}</span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <strong class="{{ $productData['netQty'] > 0 ? 'text-success' : ($productData['netQty'] < 0 ? 'text-danger' : 'text-dark') }}">
+                                                        {{ $productData['netQty'] > 0 ? '+' : '' }}{{ $productData['netQty'] }}
+                                                    </strong>
+                                                </td>
+                                                <td class="text-end">
+                                                    <strong class="{{ $productData['netAmount'] > 0 ? 'text-success' : ($productData['netAmount'] < 0 ? 'text-danger' : 'text-dark') }}">
+                                                        Rs {{ number_format($productData['netAmount'], 2) }}
+                                                    </strong>
+                                                </td>
+                                                <td class="text-center">
+                                                    <span class="badge bg-info">
+                                                        {{ $productData['salesRecords']->count() + $productData['purchaseRecords']->count() }}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        @empty
+                                            <tr>
+                                                <td colspan="10" class="text-center py-5">
+                                                    <div class="d-flex flex-column align-items-center">
+                                                        <i class="fas fa-inbox text-muted mb-3" style="font-size: 3rem;"></i>
+                                                        <h5 class="text-muted">No product data found</h5>
+                                                        <p class="text-muted">No transactions recorded for any products in the selected date range.</p>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endforelse
+                                    </tbody>
+                                    @if($allProductsData->count() > 0)
+                                        <tfoot class="table-light">
+                                            <tr>
+                                                <th colspan="3" class="text-end">Totals:</th>
+                                                <th class="text-center text-success">{{ $allProductsData->sum('totalSalesQty') }}</th>
+                                                <th class="text-end text-success">Rs {{ number_format($allProductsData->sum('totalSalesAmount'), 2) }}</th>
+                                                <th class="text-center text-primary">{{ $allProductsData->sum('totalPurchaseQty') }}</th>
+                                                <th class="text-end text-primary">Rs {{ number_format($allProductsData->sum('totalPurchaseAmount'), 2) }}</th>
+                                                <th class="text-center">
+                                                    <strong>{{ $allProductsData->sum('netQty') > 0 ? '+' : '' }}{{ $allProductsData->sum('netQty') }}</strong>
+                                                </th>
+                                                <th class="text-end">
+                                                    <strong>Rs {{ number_format($allProductsData->sum('netAmount'), 2) }}</strong>
+                                                </th>
+                                                <th class="text-center">
+                                                    {{ $allProductsData->sum(fn($p) => $p['salesRecords']->count() + $p['purchaseRecords']->count()) }}
+                                                </th>
+                                            </tr>
+                                        </tfoot>
+                                    @endif
+                                </table>
+                            </div>
+                        </div>
+                    @elseif($selectedProduct)
                         <!-- Product Info Summary -->
                         <div class="px-3 mb-3">
                             <div class="row">
@@ -218,12 +349,6 @@
                                     @endif
                                 </table>
                             </div>
-                        </div>
-                    @else
-                        <div class="px-3 py-5 text-center">
-                            <i class="fas fa-box text-muted mb-3" style="font-size: 3rem;"></i>
-                            <h5 class="text-muted">Select a product to view ledger</h5>
-                            <p class="text-muted">Choose a product from the dropdown above to view its sales and purchase history.</p>
                         </div>
                     @endif
                 </div>
